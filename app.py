@@ -47,7 +47,8 @@ def train():
 
 def results():
     path = RESULTS / "summary.csv"
-    if not path.is_file():
+    pairs_path = RESULTS / "paired.csv"
+    if not path.is_file() or not pairs_path.is_file():
         st.info("Held-out results appear here after the full study and evaluation finish.")
         return
     scores = pd.read_csv(path)
@@ -56,7 +57,7 @@ def results():
                   x_label="Labelled lesions per class", y_label="Test balanced accuracy")
     st.dataframe(scores, hide_index=True)
     st.subheader("Paired changes in balanced accuracy")
-    pairs = pd.read_csv(RESULTS / "paired.csv")
+    pairs = pd.read_csv(pairs_path)
     pairs[["mean", "sd"]] *= 100
     st.caption("Means and sample standard deviations across five repeats, in percentage points.")
     st.dataframe(pairs, hide_index=True)

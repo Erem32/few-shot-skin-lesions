@@ -30,8 +30,12 @@ def main():
     predict.add_argument("--location", default="unknown")
     args = parser.parse_args()
     if args.command == "prepare":
-        from .data import prepare
-        prepare()
+        from .data import digest, prepare
+        frame = prepare()
+        print(f"Prepared {len(frame):,} corrected lesions.")
+        for split, count in frame.split.value_counts().items():
+            print(f"{split}: {count:,}")
+        print(f"Manifest SHA-256: {digest(Path('data/manifest.csv'))}")
         return
     if args.command == "report":
         from .report import generate
@@ -50,8 +54,9 @@ def main():
         return
     dataset = protocol.Dataset()
     if args.command == "train":
-        if args.epochs < 1 or (args.setting is not None and args.setting <= 0):
-            parser.error("Epochs and setting must be positive.")
+        import math
+        if args.epochs < 1 or (args.setting is not None and (not math.isfinite(args.setting) or args.setting <= 0)):
+            parser.error("Epochs must be positive and setting must be positive and finite.")
         if args.model == "metadata" and args.condition != "base":
             parser.error("Metadata training uses the base condition.")
         setting = args.setting if args.setting is not None else (0.1 if args.model == "metadata" else 0.001)

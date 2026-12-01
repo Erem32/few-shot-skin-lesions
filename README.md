@@ -24,7 +24,7 @@ Verified with Python 3.13.1, PyTorch 2.10.0+cu128 and an NVIDIA RTX 4070. The GP
 & $python -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-Data preparation downloads about 2.8 GB from Harvard Dataverse. Keep the unpacked data and model checkpoints local. For inference without the dataset, place the release checkpoint at `models/demo.pt` and upload a dermoscopic image on the **Predict** screen. Scores describe the model output for seven categories and are for research use.
+Data preparation downloads about 2.8 GB from Harvard Dataverse. Keep the unpacked data and model checkpoints local. To demonstrate inference, choose a HAM10000 validation image or upload a dermoscopic image on the **Predict** screen. With the dataset absent, place the release checkpoint at `models/demo.pt` and use the upload option. Scores describe the model output for seven categories and are for research use.
 
 ```powershell
 & $python -m lesions train --model pretrained --shots 5 --epochs 5
