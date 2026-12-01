@@ -2,6 +2,8 @@
 
 How much does ImageNet pretraining help when a lesion classifier has just 5, 10 or 50 labelled examples per class? This study compares two ResNet-18 initialisations and a logistic regression baseline, then tests augmentation and weight decay with matched training sets.
 
+Pretraining improved test balanced accuracy by 7.2, 4.3 and 6.5 percentage points at 5, 10 and 50 labels per class, respectively. See the [held-out summary](results/summary.csv).
+
 ## Run on Windows
 
 From the project directory, create the environment and install the CUDA 12.8 build. For CPU-only inference, use the CPU PyTorch index instead of `cu128`.
@@ -24,7 +26,7 @@ Verified with Python 3.13.1, PyTorch 2.10.0+cu128 and an NVIDIA RTX 4070. The GP
 & $python -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-Data preparation downloads about 2.8 GB from Harvard Dataverse. Keep the unpacked data and model checkpoints local. To demonstrate inference, choose a HAM10000 validation image or upload a dermoscopic image on the **Predict** screen. With the dataset absent, place the release checkpoint at `models/demo.pt` and use the upload option. Scores describe the model output for seven categories and are for research use.
+Data preparation downloads about 2.8 GB from Harvard Dataverse. Keep the unpacked data and model checkpoints local. To demonstrate inference, choose a HAM10000 validation image or upload a dermoscopic image on the **Predict** screen. With the dataset absent, download `demo.pt` from the [release](https://github.com/Erem32/few-shot-skin-lesions/releases/tag/v1.0.0), place it at `models/demo.pt`, and use the upload option. Scores describe the model output for seven categories and are for research use.
 
 ```powershell
 & $python -m lesions train --model pretrained --shots 5 --epochs 5
