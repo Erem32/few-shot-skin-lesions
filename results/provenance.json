@@ -1,0 +1,14 @@
+{
+  "dataset": "doi:10.7910/DVN/DBW86T",
+  "version": "4.0",
+  "duplicate_revision": "df006b58421f9f2bb3265c2ca644d2e5d1a91b24",
+  "source_md5": {
+    "HAM10000_metadata.csv": "8f85fb1aa29d80a2797247e434deb79d",
+    "HAM10000_images_part_1.zip": "4639bfa73ab251610530a97c898e6e46",
+    "HAM10000_images_part_2.zip": "da43d6cc50f6613013be07e8986b384b",
+    "duplicate_pairs.csv": "e1a862aead8450869fa2e1c55278ac9d"
+  },
+  "pillow": "13.0.0",
+  "manifest_sha256": "5f2175930dab64d93304fa17157972d8449dfb7612be879b0107f0a8ccc03214",
+  "images82_sha256": "240eaede43a324076c4865ab21b8c20a6f5bd092ac76f452cee11032c170b7d3"
+}
