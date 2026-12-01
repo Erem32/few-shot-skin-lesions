@@ -1,0 +1,48 @@
+# Few-shot dermoscopy on HAM10000
+
+How much does ImageNet pretraining help when a lesion classifier has just 5, 10 or 50 labelled examples per class? This study compares two ResNet-18 initialisations and a logistic regression baseline, then tests augmentation and weight decay with matched training sets.
+
+## Run on Windows
+
+From the project directory, create the environment and install the CUDA 12.8 build. For CPU-only inference, use the CPU PyTorch index instead of `cu128`.
+
+```powershell
+py -3.13 -m venv .venv
+$python = ".\.venv\Scripts\python.exe"
+& $python -m pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cu128
+& $python -m pip install -r requirements.txt
+& $python -m pip check
+& $python -c "import torch; t=torch.arange(3,device='cuda:0'); print(torch.cuda.get_device_name(t.device),torch.version.cuda,(t*t).sum().item())"
+```
+
+Verified with Python 3.13.1, PyTorch 2.10.0+cu128 and an NVIDIA RTX 4070. The GPU check prints `12.8 5` after the device name.
+
+## Train and demonstrate
+
+```powershell
+& $python -m lesions prepare
+& $python -m streamlit run app.py --server.address 127.0.0.1
+```
+
+Data preparation downloads about 2.8 GB from Harvard Dataverse. Keep the unpacked data and model checkpoints local. For inference without the dataset, place the release checkpoint at `models/demo.pt` and upload a dermoscopic image on the **Predict** screen. Scores describe the model output for seven categories and are for research use.
+
+```powershell
+& $python -m lesions train --model pretrained --shots 5 --epochs 5
+& $python -m lesions predict --checkpoint models/demo.pt --image path/to/dermoscopy.jpg
+```
+
+## Reproduce the study
+
+```powershell
+& $python -m unittest discover -s tests -v
+& $python -m lesions study --phase all
+& $python -m lesions freeze
+& $python -m lesions evaluate
+& $python -m lesions report
+```
+
+After an interruption, repeat the study command. Each finished candidate has a `fit.json` completion record under `runs/study`. The selection file freezes test checkpoints using validation records. The report command regenerates tables and figures from saved predictions.
+
+## Dataset attribution
+
+HAM10000 is available under CC BY-NC 4.0. The split uses dataset version 4.0 and the 18 known duplicate pairs identified by Abhishek, Jain and Hamarneh. [HAM10000 dataset and terms](https://doi.org/10.7910/DVN/DBW86T) · [Duplicate audit](https://doi.org/10.1038/s41597-025-04382-5)
