@@ -1,0 +1,15 @@
+.venv/
+.tools/
+.work/
+data/
+runs/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.part
+*.pt
+*.joblib
+*.aux
+*.log
+*.out
+.streamlit/secrets.toml
