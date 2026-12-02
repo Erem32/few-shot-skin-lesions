@@ -17,6 +17,11 @@ from .data import LABELS as CLASSES
 _MEAN = (0.485, 0.456, 0.406)
 _STD = (0.229, 0.224, 0.225)
 _CATEGORICAL = ("sex", "localization")
+ABLATION_AUGMENTATION = ("none", "flips", "rotation", "flips_rotation", "extended")
+_ABLATION_CONDITIONS = {
+    f"ablation-{augmentation}-{decay}": (augmentation, 1e-4 if decay == "decay" else 0)
+    for augmentation in ABLATION_AUGMENTATION for decay in ("decay", "no_decay")
+}
 
 
 def _device():
@@ -42,20 +47,24 @@ def _normalize(pixels):
     return (pixels - mean) / std
 
 
-def _augment(pixels, condition, flip_rng, extra_rng):
+def _augment(pixels, condition, flip_rng, extra_rng, lighting_rng=None):
     if condition == "no_flips":
         return pixels
     n = len(pixels)
-    changes = torch.as_tensor(flip_rng.random((2, n)) < 0.5, device=pixels.device)
-    horizontal, vertical = changes.view(2, n, 1, 1, 1)
-    pixels = torch.where(horizontal, pixels.flip((-1,)), pixels)
-    pixels = torch.where(vertical, pixels.flip((-2,)), pixels)
-    if condition == "extended":
+    if condition != "rotation":
+        changes = torch.as_tensor(flip_rng.random((2, n)) < 0.5, device=pixels.device)
+        horizontal, vertical = changes.view(2, n, 1, 1, 1)
+        pixels = torch.where(horizontal, pixels.flip((-1,)), pixels)
+        pixels = torch.where(vertical, pixels.flip((-2,)), pixels)
+    if condition in ("rotation", "flips_rotation", "extended"):
         turns = torch.as_tensor(extra_rng.integers(4, size=n), device=pixels.device).view(-1, 1, 1, 1)
         rotated = pixels
         for k in (1, 2, 3):
             rotated = torch.where(turns == k, pixels.rot90(k, (-2, -1)), rotated)
-        factors = torch.as_tensor(extra_rng.uniform(0.9, 1.1, size=(2, n)),
+        if condition != "extended":
+            return rotated
+        lighting_rng = extra_rng if lighting_rng is None else lighting_rng
+        factors = torch.as_tensor(lighting_rng.uniform(0.9, 1.1, size=(2, n)),
                                   device=pixels.device, dtype=pixels.dtype).view(2, n, 1, 1, 1)
         brightness, contrast = factors
         bright = (rotated * brightness).clamp_(0, 1)
@@ -134,12 +143,17 @@ def _fit_cnn(model, images, train_idx, val_idx, y, val_y, repeat, setting, condi
     device = _device()
     torch.manual_seed(repeat)
     net = _network(pretrained=model == "pretrained").to(device, memory_format=torch.channels_last)
-    optimizer = torch.optim.AdamW(net.parameters(), lr=setting, weight_decay=0 if condition == "no_decay" else 1e-4,
+    augmentation, decay = _ABLATION_CONDITIONS.get(condition, (condition, 0 if condition == "no_decay" else 1e-4))
+    if augmentation == "none":
+        augmentation = "no_flips"
+    optimizer = torch.optim.AdamW(net.parameters(), lr=setting, weight_decay=decay,
                                   fused=device.type == "cuda")
     # Partition RNG streams so model construction and added transforms cannot perturb batch order or shared flips.
-    order_rng, flip_rng, extra_rng = map(np.random.default_rng, np.random.SeedSequence(repeat).spawn(3))
+    order_rng, flip_rng, extra_rng, lighting_rng = map(np.random.default_rng, np.random.SeedSequence(repeat).spawn(4))
+    if condition not in _ABLATION_CONDITIONS:
+        lighting_rng = None  # Preserve the original extended recipe's random sequence.
     train = _pixels(images[train_idx], device)
-    if condition != "extended":
+    if augmentation != "extended":
         train = _normalize(train)  # Normalization commutes with flips.
     val = _normalize(_pixels(images[val_idx], device))
     targets = torch.as_tensor(y, device=device)
@@ -147,8 +161,8 @@ def _fit_cnn(model, images, train_idx, val_idx, y, val_y, repeat, setting, condi
     for epoch in range(1, epochs + 1):
         net.train()
         order = torch.as_tensor(order_rng.permutation(len(train)), device=device)
-        epoch_images = _augment(train, condition, flip_rng, extra_rng)
-        if condition == "extended":
+        epoch_images = _augment(train, augmentation, flip_rng, extra_rng, lighting_rng)
+        if augmentation == "extended":
             epoch_images = _normalize(epoch_images)
         epoch_images = epoch_images[order].contiguous(memory_format=torch.channels_last)
         epoch_targets = targets[order]
@@ -171,7 +185,8 @@ def _fit_cnn(model, images, train_idx, val_idx, y, val_y, repeat, setting, condi
 def fit(model: str, data: pd.DataFrame, images: np.ndarray | None, shots: int, repeat: int,
         setting: float, condition: str, epochs: int, output: Path) -> dict:
     """Train one candidate, store its best validation checkpoint, and return its validation history."""
-    if model not in {"metadata", "pretrained", "scratch"} or condition not in {"base", "no_flips", "extended", "no_decay"}:
+    if (model not in {"metadata", "pretrained", "scratch"}
+            or condition not in {"base", "no_flips", "extended", "no_decay", *_ABLATION_CONDITIONS}):
         raise ValueError("Unrecognised model or condition.")
     if setting <= 0 or epochs < 1 or shots < 1 or repeat not in range(5):
         raise ValueError("Require a positive setting, epoch count and shot count, and a repeat in 0..4.")
