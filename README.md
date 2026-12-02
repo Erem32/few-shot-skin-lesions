@@ -45,9 +45,10 @@ Data preparation downloads about 2.8 GB from Harvard Dataverse. Keep the unpacke
 
 After an interruption, repeat the study command. Each finished candidate has a `fit.json` completion record under `runs/study`. The selection file freezes test checkpoints using validation records. The report command regenerates tables and figures from saved predictions.
 
-## Five-shot follow-up
+## Training-settings follow-up
 
-The [training-settings report](results/ablation/README.md) starts with
+The follow-up at [5](results/ablation/README.md), [10](results/ablation/10-shot/README.md),
+and [50](results/ablation/50-shot/README.md) photos per class starts with
 random weights, no image augmentation, and no weight decay. It shows a
 learning-rate sweep, matched changes to each setting, and the final
 combination selected on validation. The report includes the full grid of
@@ -55,9 +56,14 @@ tested recipes and per-run scores.
 
 ```powershell
 & $python -m lesions.ablation
+& $python -m lesions.ablation --shots 10
+& $python -m lesions.ablation --shots 50
+& $python -m lesions.ablation_decay
+& $python -m lesions.ablation_figures
 ```
 
-The command resumes completed candidates in `runs/ablation`. It reuses
+Training resumes completed candidates in `runs/ablation`. The figures
+command rebuilds the follow-up charts and tables from the saved scores. The study reuses
 the main study's data split, so the follow-up test comparison is exploratory.
 
 ## Dataset attribution

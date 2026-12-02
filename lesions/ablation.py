@@ -1,5 +1,6 @@
-"""Reproduce the five-shot follow-up with matched training runs."""
+"""Reproduce the training-settings follow-up with matched training runs."""
 
+import argparse
 import json
 from itertools import product
 
@@ -18,19 +19,19 @@ RESULTS = ROOT / "results" / "ablation"
 PLAIN = ("scratch", "none", False)
 
 
-def group(recipe, rate):
+def group(recipe, rate, shots=5):
     model, augmentation, decay = recipe
     condition = f"ablation-{augmentation}-{'decay' if decay else 'no_decay'}"
-    return [Candidate(model, 5, seed, rate, condition) for seed in range(5)]
+    return [Candidate(model, shots, seed, rate, condition) for seed in range(5)]
 
 
-def train(dataset):
+def train(dataset, shots, runs, results):
     records = {}
 
     def mean_validation(recipe, rate):
         scores = []
-        for candidate in group(recipe, rate):
-            record, fitted = run_one(dataset, candidate, RUNS)
+        for candidate in group(recipe, rate, shots):
+            record, fitted = run_one(dataset, candidate, runs)
             records[candidate.key] = record
             scores.append(record["val_balanced_accuracy"])
             if fitted:
@@ -48,14 +49,14 @@ def train(dataset):
                   trainer_sha256=dataset.trainer_hash, classes=list(CLASSES),
                   common_rate=common_rate, final_rate=final_rate, recipe=list(recipe),
                   checkpoints={key: row["checkpoint_sha256"] for key, row in records.items()})
-    for path in (RESULTS / "selection.json", RUNS / "test" / "selection.json"):
+    for path in (results / "selection.json", runs / "test" / "selection.json"):
         if path.exists() and json.loads(read_json(path)) != frozen:
             raise ValueError(f"Different selection already saved at {path}")
         save_json(path, frozen)
     return records, frozen
 
 
-def report(records, frozen):
+def report(records, frozen, shots, runs, results):
     rate = frozen["common_rate"]
     recipe = tuple(frozen["recipe"])
     final_rate = frozen["final_rate"]
@@ -83,7 +84,7 @@ def report(records, frozen):
     ]
     rows = []
     for key, record in records.items():
-        predictions = pd.read_csv(RUNS / "test" / "predictions" / f"{key}.csv")
+        predictions = pd.read_csv(runs / "test" / "predictions" / f"{key}.csv")
         rows.append(dict(**record["config"], key=key, best_epoch=record["best_epoch"],
                          validation=record["val_balanced_accuracy"],
                          test=balanced_accuracy_score(predictions.dx, predictions.predicted),
@@ -92,7 +93,7 @@ def report(records, frozen):
     frame = pd.DataFrame(rows).set_index("key")
 
     def scores(configuration):
-        keys = [candidate.key for candidate in group(*configuration)]
+        keys = [candidate.key for candidate in group(*configuration, shots)]
         return frame.loc[keys].reset_index()
 
     def percentage(scores, digits=1):
@@ -115,12 +116,13 @@ def report(records, frozen):
                  .agg(validation_mean=("validation", "mean"), validation_sd=("validation", "std"),
                       test_mean=("test", "mean"), test_sd=("test", "std"), repeats=("key", "size"))
                  .reset_index())
-    save_csv(frame.reset_index(), RESULTS / "runs.csv")
-    save_csv(full_grid, RESULTS / "grid.csv")
+    save_csv(frame.reset_index(), results / "runs.csv")
+    save_csv(full_grid, results / "grid.csv")
     model, augmentation, decay_on = recipe
-    text = f"""# Five-shot training settings
+    title = "Five-shot" if shots == 5 else f"{shots}-shot"
+    text = f"""# {title} training settings
 
-Every model used the same five labelled lesions per diagnosis within each of five repeats.
+Every model used the same {shots} labelled lesions per diagnosis within each of five repeats.
 The plain model starts from random weights and uses no augmentation or weight decay.
 All runs used ResNet-18, the original training and evaluation splits, and a 50-epoch budget.
 Each checkpoint was chosen on validation. The plain rate sweep chose the common rate
@@ -164,20 +166,25 @@ The [per-run records](runs.csv) include the validation-selected epoch,
 balanced accuracy, macro F1 and timing. [Selection](selection.json)
 records which checkpoints were frozen before scoring.
 """
-    (RESULTS / "README.md").write_text(text, encoding="utf-8", newline="\n")
-    print(RESULTS / "README.md")
+    (results / "README.md").write_text(text, encoding="utf-8", newline="\n")
+    print(results / "README.md")
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--shots", type=int, choices=(5, 10, 50), default=5)
+    shots = parser.parse_args().shots
+    runs = RUNS if shots == 5 else RUNS / f"{shots}-shot"
+    results = RESULTS if shots == 5 else RESULTS / f"{shots}-shot"
     dataset = Dataset()
-    RUNS.mkdir(parents=True, exist_ok=True)
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    (RUNS / "test").mkdir(exist_ok=True)
-    with FileLock(str(RUNS / ".follow-up.lock")):
-        records, frozen = train(dataset)
+    runs.mkdir(parents=True, exist_ok=True)
+    results.mkdir(parents=True, exist_ok=True)
+    (runs / "test").mkdir(exist_ok=True)
+    with FileLock(str(runs / ".follow-up.lock")):
+        records, frozen = train(dataset, shots, runs, results)
         print(f"Froze {len(records)} runs before test scoring.", flush=True)
-        print(f"Scored {evaluate(dataset, RUNS, RUNS / 'test')} new checkpoints.", flush=True)
-        report(records, frozen)
+        print(f"Scored {evaluate(dataset, runs, runs / 'test')} new checkpoints.", flush=True)
+        report(records, frozen, shots, runs, results)
 
 
 if __name__ == "__main__":
