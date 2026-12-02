@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RUNS = ROOT / "runs" / "study"
 RESULTS = ROOT / "results"
+# The follow-up adds conditions. Existing conditions retain their training behavior.
+ORIGINAL_TRAINER = "397881976b5d71c333e5f365e0ee67c54d05380db1bb99a5424e1615ccf06443"
+ORIGINAL_CONDITIONS = ("base", "no_decay", "no_flips", "extended")
 
 
 def digest(path):
@@ -100,8 +103,12 @@ def record_for(dataset, candidate, directory):
     if not info_path.exists():
         return None
     record = json.loads(read_json(info_path))
-    expected = (dataset.manifest_hash, dataset.images_hash, dataset.trainer_hash, asdict(candidate))
-    if (record["manifest_sha256"], record["images_sha256"], record["trainer_sha256"], record["config"]) != expected:
+    allowed_trainers = {dataset.trainer_hash}
+    if candidate.condition in ORIGINAL_CONDITIONS:
+        allowed_trainers.add(ORIGINAL_TRAINER)
+    expected = (dataset.manifest_hash, dataset.images_hash, asdict(candidate))
+    if ((record["manifest_sha256"], record["images_sha256"], record["config"]) != expected
+            or record["trainer_sha256"] not in allowed_trainers):
         raise ValueError(f"{candidate.key}: different data or trainer. Use a separate run directory.")
     checkpoint = folder / "model.pt"
     if not checkpoint.is_file() or checkpoint.stat().st_size != record["bytes"]:
@@ -137,6 +144,7 @@ def freeze(dataset, directory=RUNS, results=RESULTS):
     with FileLock(str(directory / ".freeze.lock")):
         records = []
         histories = []
+        trainers = set()
         for candidate in candidates():
             fit = record_for(dataset, candidate, directory)
             if fit is None:
@@ -144,6 +152,7 @@ def freeze(dataset, directory=RUNS, results=RESULTS):
             row = {**asdict(candidate), **{k: fit[k] for k in (
                 "key", "best_epoch", "val_balanced_accuracy", "seconds", "checkpoint_sha256")}}
             records.append(row)
+            trainers.add(fit["trainer_sha256"])
             histories.extend(dict(point, key=candidate.key) for point in fit["history"])
         frame = pd.DataFrame(records)
         core = frame[frame.condition == "base"]
@@ -157,7 +166,8 @@ def freeze(dataset, directory=RUNS, results=RESULTS):
         demo = winners[(winners.model == "pretrained") & (winners.shots == 50) & (winners.repeat == 0)]
         roles = {"core": sorted(winners.key), "controls": sorted(controls.key), "focused": sorted(focused.key)}
         selected = set().union(*roles.values())
-        frozen = dict(manifest_sha256=dataset.manifest_hash, images_sha256=dataset.images_hash, trainer_sha256=dataset.trainer_hash,
+        trainer = ORIGINAL_TRAINER if trainers == {ORIGINAL_TRAINER} else dataset.trainer_hash
+        frozen = dict(manifest_sha256=dataset.manifest_hash, images_sha256=dataset.images_hash, trainer_sha256=trainer,
                       classes=list(models.CLASSES), demo=demo.iloc[0].key, roles=roles,
                       checkpoints={r["key"]: r["checkpoint_sha256"] for r in records if r["key"] in selected})
         path = results / "selection.json"
@@ -174,8 +184,9 @@ def freeze(dataset, directory=RUNS, results=RESULTS):
 def evaluate(dataset, directory=RUNS, results=RESULTS):
     path = results / "selection.json"
     selection = json.loads(read_json(path))
-    if (selection["manifest_sha256"], selection["images_sha256"], selection["trainer_sha256"], selection["classes"]) != (
-            dataset.manifest_hash, dataset.images_hash, dataset.trainer_hash, list(models.CLASSES)):
+    if ((selection["manifest_sha256"], selection["images_sha256"], selection["classes"])
+            != (dataset.manifest_hash, dataset.images_hash, list(models.CLASSES))
+            or selection["trainer_sha256"] not in {dataset.trainer_hash, ORIGINAL_TRAINER}):
         raise ValueError("The data, trainer or class order differs from the frozen selection.")
     test = dataset.data[dataset.data.split == "test"]
     if len(test) != 1487 or not test.lesion_id.is_unique:

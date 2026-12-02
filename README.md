@@ -45,6 +45,21 @@ Data preparation downloads about 2.8 GB from Harvard Dataverse. Keep the unpacke
 
 After an interruption, repeat the study command. Each finished candidate has a `fit.json` completion record under `runs/study`. The selection file freezes test checkpoints using validation records. The report command regenerates tables and figures from saved predictions.
 
+## Five-shot follow-up
+
+The [training-settings report](results/ablation/README.md) starts with
+random weights, no image augmentation, and no weight decay. It shows a
+learning-rate sweep, matched changes to each setting, and the final
+combination selected on validation. The report includes the full grid of
+tested recipes and per-run scores.
+
+```powershell
+& $python -m lesions.ablation
+```
+
+The command resumes completed candidates in `runs/ablation`. It reuses
+the main study's data split, so the follow-up test comparison is exploratory.
+
 ## Dataset attribution
 
 HAM10000 is available under CC BY-NC 4.0. The split uses dataset version 4.0 and the 18 known duplicate pairs identified by Abhishek, Jain and Hamarneh. [HAM10000 dataset and terms](https://doi.org/10.7910/DVN/DBW86T) · [Duplicate audit](https://doi.org/10.1038/s41597-025-04382-5)
