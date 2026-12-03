@@ -2,7 +2,7 @@
 
 How much does ImageNet pretraining help when a lesion classifier has just 5, 10 or 50 labelled examples per class? This study compares two ResNet-18 initialisations and a logistic regression baseline, then tests augmentation and weight decay with matched training sets.
 
-Pretraining improved test balanced accuracy by 7.2, 4.3 and 6.5 percentage points at 5, 10 and 50 labels per class, respectively. See the [held-out summary](results/summary.csv).
+Pretraining improved test balanced accuracy by 7.2, 4.3 and 6.5 percentage points at 5, 10 and 50 labels per class, respectively. See the [held-out results](results/summary.csv).
 
 ## Run on Windows
 
@@ -33,7 +33,7 @@ Data preparation downloads about 2.8 GB from Harvard Dataverse. Keep the unpacke
 & $python -m lesions predict --checkpoint models/demo.pt --image path/to/dermoscopy.jpg
 ```
 
-## Reproduce the study
+## Reproduce the experiments
 
 ```powershell
 & $python -m unittest discover -s tests -v
@@ -43,7 +43,7 @@ Data preparation downloads about 2.8 GB from Harvard Dataverse. Keep the unpacke
 & $python -m lesions report
 ```
 
-After an interruption, repeat the study command. Each finished candidate has a `fit.json` completion record under `runs/study`. The selection file freezes test checkpoints using validation records. The report command regenerates tables and figures from saved predictions.
+After an interruption, repeat the study command. Each finished candidate has a `fit.json` completion record under `runs/study`. The selection file freezes test checkpoints using validation records. The report command rebuilds CSV metrics and saves charts in `results/figures`.
 
 ## Training-settings follow-up
 
@@ -63,8 +63,8 @@ tested recipes and per-run scores.
 ```
 
 Training resumes completed candidates in `runs/ablation`. The figures
-command rebuilds the follow-up charts and tables from the saved scores. The study reuses
-the main study's data split, so the follow-up test comparison is exploratory.
+command rebuilds the follow-up CSV summaries and charts from the saved scores. The follow-up
+reuses the original test split, and its test comparisons are exploratory.
 
 ## Dataset attribution
 

@@ -3,6 +3,8 @@
 .work/
 data/
 runs/
+results/figures/
+results/ablation/figures/
 __pycache__/
 .pytest_cache/
 *.py[cod]

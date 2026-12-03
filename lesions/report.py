@@ -1,4 +1,4 @@
-"""Reproduce the study's tables and figures from frozen prediction records."""
+"""Produce metrics and charts from frozen prediction records."""
 
 import hashlib
 import json
@@ -102,37 +102,6 @@ def _paired(scores):
     return pairs, summary.rename(columns={"std": "sd"}).reset_index()
 
 
-def _tabular(path, headings, rows):
-    with path.open("w", encoding="utf-8", newline="\n") as out:
-        print(r"\begin{tabular}{l" + "r" * (len(headings) - 1) + r"}\toprule", file=out)
-        print(" & ".join(headings) + r" \\\midrule", file=out)
-        for row in rows:
-            print(" & ".join(map(str, row)) + r" \\", file=out)
-        print(r"\bottomrule\end{tabular}", file=out)
-
-
-def _pm(mean, sd):
-    return rf"{100 * mean:.1f} $\pm$ {100 * sd:.1f}"
-
-
-def _tables(out, summary, paired, recalls, classes):
-    rows = [(MODELS[r.model], r.shots, _pm(r.balanced_accuracy_mean, r.balanced_accuracy_sd),
-             _pm(r.macro_f1_mean, r.macro_f1_sd)) for r in summary.itertuples()]
-    _tabular(out / "core.tex", ["Model", "Shots", r"Balanced accuracy (\%)", r"Macro F1 (\%)"], rows)
-    rows = []
-    for name in CONTRASTS:
-        subset = paired[paired.contrast == name].set_index("shots")
-        if name.endswith("_5_minus_50"):
-            continue
-        rows.append([CONTRASTS[name]] + [_pm(subset.loc[k, "mean"], subset.loc[k, "sd"]) if k in subset.index
-                                         else r"\textemdash" for k in BUDGETS])
-    _tabular(out / "paired.tex", ["Contrast (points)", "5 shots", "10 shots", "50 shots"], rows)
-    recall50 = recalls[recalls.shots == 50].pivot(index="dx", columns="model", values="recall_mean")
-    counts = recalls.groupby("dx").support.first()
-    rows = [(label, counts[label], *(f"{100 * recall50.at[label, m]:.1f}" for m in MODELS)) for label in classes]
-    _tabular(out / "recall.tex", ["Class", "Lesions", *MODELS.values()], rows)
-
-
 def _figures(out, summary, counts, classes):
     colors = {"metadata": "#626c76", "scratch": "#bf601f", "pretrained": "#24698a"}
     fig, axis = plt.subplots(figsize=(6.1, 2.85), layout="constrained")
@@ -146,7 +115,7 @@ def _figures(out, summary, counts, classes):
     axis.yaxis.set_major_formatter(PercentFormatter(xmax=1))
     axis.grid(axis="y", alpha=0.2)
     axis.legend(frameon=False, loc="upper left", ncols=3, fontsize=8)
-    fig.savefig(out / "curve.pdf", metadata={"CreationDate": None})
+    fig.savefig(out / "curve.png", dpi=180)
     plt.close(fig)
 
     fig, axes = plt.subplots(1, 3, figsize=(7.1, 2.55), layout="constrained", sharey=True)
@@ -163,13 +132,14 @@ def _figures(out, summary, counts, classes):
         axis.set_title(label, fontsize=10)
         axis.set_xlabel("Predicted class", fontsize=8)
     axes[0].set_ylabel("True class", fontsize=8)
-    fig.savefig(out / "confusion.pdf", metadata={"CreationDate": None})
+    fig.savefig(out / "confusion.png", dpi=180)
     plt.close(fig)
 
 
-def generate(results=Path("results"), generated=Path("results/figures")):
+def generate(results=Path("results"), generated=None):
     """Audit the evaluation records and regenerate all summaries without fitting or scoring models."""
-    results, generated = Path(results), Path(generated)
+    results = Path(results)
+    generated = results / "figures" if generated is None else Path(generated)
     test, classes, fits, selected = _read_study(results)
     records, cells = [], []
     for key in selected:
@@ -212,6 +182,5 @@ def generate(results=Path("results"), generated=Path("results/figures")):
                "learning_rates": rates, "learning_rate_pairs": rate_pairs}
     for name, table in outputs.items():
         table.to_csv(results / f"{name}.csv", index=False, lineterminator="\n")
-    _tables(generated, summary, paired, recalls, classes)
     _figures(generated, summary, counts, classes)
     return summary

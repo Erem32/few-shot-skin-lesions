@@ -53,6 +53,20 @@ def results():
         return
     scores = pd.read_csv(path)
     scores.model = scores.model.map(MODEL_NAMES)
+    with st.expander("How to read these results"):
+        st.markdown(
+            "The study compares two ResNet-18 models, one fine-tuned from ImageNet weights "
+            "and one trained from scratch, plus a model using age, sex and lesion location. "
+            "Each model was tested at 5, 10 and 50 labelled lesions per class across five repeats. "
+            "These charts show the held-out study results. The Train tab reports validation scores "
+            "for individual runs."
+        )
+        st.markdown(
+            "**Balanced accuracy** averages the percentage of correctly identified cases within "
+            "each of the seven diagnoses, giving each diagnosis equal weight. Uniform random "
+            "guessing averages about **14.3%**. The most direct comparison uses models trained "
+            "on the same examples at the same label budget."
+        )
     st.line_chart(scores, x="shots", y="balanced_accuracy_mean", color="model",
                   x_label="Labelled lesions per class", y_label="Test balanced accuracy")
     st.dataframe(scores, hide_index=True)
