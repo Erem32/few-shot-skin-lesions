@@ -2,7 +2,32 @@
 
 How much does ImageNet pretraining help when a lesion classifier has just 5, 10 or 50 labelled examples per class? This study compares two ResNet-18 initialisations and a logistic regression baseline, then tests augmentation and weight decay with matched training sets.
 
-Pretraining improved test balanced accuracy by 7.2, 4.3 and 6.5 percentage points at 5, 10 and 50 labels per class, respectively. See the [held-out results](results/summary.csv).
+The project covers the full path from raw data to a usable model: checksum-verified data preparation with duplicate-aware splits, a resumable 165-fit experiment, a frozen test evaluation, and a Streamlit app for training, browsing results and prediction.
+
+## Results
+
+Test balanced accuracy (%) on 1,487 held-out lesions, mean ± standard deviation over five repeats. Uniform random guessing averages about 14.3%.
+
+| Model | 5 per class | 10 per class | 50 per class |
+|---|---:|---:|---:|
+| ResNet-18, ImageNet weights | 39.9 ± 2.6 | 44.7 ± 3.2 | 56.4 ± 2.7 |
+| ResNet-18, random weights | 32.7 ± 4.5 | 40.3 ± 2.6 | 49.9 ± 2.3 |
+| Logistic regression on age, sex and location | 28.1 ± 2.3 | 30.1 ± 3.0 | 34.3 ± 1.3 |
+
+Pretraining improved test balanced accuracy by 7.2, 4.3 and 6.5 percentage points at 5, 10 and 50 labels per class, respectively. Data: [summary](results/summary.csv), [paired comparisons](results/paired.csv), [per-lesion predictions](results/predictions).
+
+## Project structure
+
+| Path | Contents |
+|---|---|
+| `app.py` | Streamlit app with Train, Study results and Predict views |
+| `lesions/data.py` | Download, checksum verification, duplicate merging and split manifest |
+| `lesions/models.py` | ResNet-18 and metadata models, augmentation, training and prediction |
+| `lesions/study.py` | Experiment grid, resumable runs, checkpoint selection and test evaluation |
+| `lesions/report.py` | Metrics, paired comparisons and charts from saved predictions |
+| `lesions/ablation*.py` | Follow-up comparisons of training settings |
+| `results/` | Split manifest, predictions and metrics |
+| `tests/` | Unit tests for splits, augmentation and restart behaviour |
 
 ## Run on Windows
 
