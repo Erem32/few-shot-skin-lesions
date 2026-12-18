@@ -45,36 +45,82 @@ def train():
             st.line_chart(pd.DataFrame(record["history"]), x="epoch", y="val_balanced_accuracy")
 
 
-def results():
-    path = RESULTS / "summary.csv"
-    pairs_path = RESULTS / "paired.csv"
-    if not path.is_file() or not pairs_path.is_file():
-        st.info("Held-out results appear here after the full study and evaluation finish.")
-        return
-    scores = pd.read_csv(path)
+def result_table(frame, columns, percents=(), points=()):
+    values = frame[list(columns)].rename(columns=columns)
+    config = {}
+    for fields, fmt in ((percents, "%.1f%%"), (points, "%+.1f")):
+        for field in fields:
+            label = columns[field]
+            values[label] *= 100
+            config[label] = st.column_config.NumberColumn(format=fmt)
+    st.dataframe(values, hide_index=True, column_config=config)
+
+
+def original_results():
+    scores = pd.read_csv(RESULTS / "summary.csv")
     scores.model = scores.model.map(MODEL_NAMES)
+    st.caption("Same training photos for the two image models at each budget. The metadata model uses age, sex and lesion location.")
+    chart = scores.assign(test_percent=scores.balanced_accuracy_mean * 100)
+    st.line_chart(chart, x="shots", y="test_percent", color="model",
+                  x_label="Training photos per diagnosis", y_label="Test balanced accuracy (%)")
+    result_table(scores, {"model": "Model", "shots": "Photos per diagnosis",
+                          "balanced_accuracy_mean": "Balanced accuracy", "macro_f1_mean": "Macro F1"},
+                 percents=("balanced_accuracy_mean", "macro_f1_mean"))
+    st.caption("Macro F1 also weights each diagnosis equally and accounts for both missed cases and incorrect predictions.")
+    pairs_path = RESULTS / "paired.csv"
+    if pairs_path.is_file():
+        with st.expander("Original paired comparisons"):
+            pairs = pd.read_csv(pairs_path)
+            names = {"pretraining": "ImageNet vs. scratch", "flips": "Flips vs. no flips",
+                     "extended": "Add turns and lighting to flips", "weight_decay": "Decay vs. no decay",
+                     "flips_5_minus_50": "Flip gain at 5 vs. 50", "weight_decay_5_minus_50": "Decay gain at 5 vs. 50"}
+            pairs["budget"] = pairs.shots.astype(str).where(~pairs.contrast.str.endswith("_5_minus_50"), "5 vs. 50")
+            pairs["contrast"] = pairs.contrast.map(names)
+            result_table(pairs, {"contrast": "Comparison", "budget": "Photos per diagnosis",
+                                 "mean": "Mean change (points)", "sd": "Spread across runs (points)"},
+                         points=("mean", "sd"))
+
+
+def follow_up_results(path):
+    results = pd.read_csv(path)
+    chosen = results[results.change == "selected"]
+    st.caption("Each row averages five runs on the test set. The combined settings were chosen using validation scores.")
+    result_table(chosen, {"shots": "Photos per diagnosis", "control_mean": "Plain setup",
+                          "test_mean": "Chosen combination", "difference_mean": "Change (percentage points)"},
+                 percents=("control_mean", "test_mean"), points=("difference_mean",))
+    st.subheader("What changed one at a time")
+    shots = st.selectbox("Photos per diagnosis", (5, 10, 50), index=2)
+    names = {"flips": "Flips only", "rotation": "Quarter-turns only", "decay": "Weight decay only",
+             "pretraining": "ImageNet weights only", "lighting": "Lighting added to flips and turns"}
+    changes = results[results.shots.eq(shots) & results.change.isin(names)].copy()
+    changes["change"] = changes.change.map(names)
+    result_table(changes, {"change": "Setting changed", "control_mean": "Matched reference",
+                           "test_mean": "With change", "difference_mean": "Change (percentage points)"},
+                 percents=("control_mean", "test_mean"), points=("difference_mean",))
+    st.caption("Each change has its own matched reference at the same learning rate. These gains can overlap.")
+
+
+def results():
+    original = RESULTS / "summary.csv"
+    follow_up = RESULTS / "ablation" / "comparison_summary.csv"
+    if not original.is_file():
+        st.info("Test results appear here after the study finishes.")
+        return
     with st.expander("How to read these results"):
         st.markdown(
-            "The study compares two ResNet-18 models, one fine-tuned from ImageNet weights "
-            "and one trained from scratch, plus a model using age, sex and lesion location. "
-            "Each model was tested at 5, 10 and 50 labelled lesions per class across five repeats. "
-            "These charts show the held-out study results. The Train tab reports validation scores "
-            "for individual runs."
+            "**Balanced accuracy** is the average of the seven diagnosis-specific success rates. "
+            "Each diagnosis counts equally. Uniform random guessing averages about **14.3%**. "
+            "This screen shows average scores on separate test lesions. The Train view shows "
+            "the validation score for one run."
         )
-        st.markdown(
-            "**Balanced accuracy** averages the percentage of correctly identified cases within "
-            "each of the seven diagnoses, giving each diagnosis equal weight. Uniform random "
-            "guessing averages about **14.3%**. The most direct comparison uses models trained "
-            "on the same examples at the same label budget."
-        )
-    st.line_chart(scores, x="shots", y="balanced_accuracy_mean", color="model",
-                  x_label="Labelled lesions per class", y_label="Test balanced accuracy")
-    st.dataframe(scores, hide_index=True)
-    st.subheader("Paired changes in balanced accuracy")
-    pairs = pd.read_csv(pairs_path)
-    pairs[["mean", "sd"]] *= 100
-    st.caption("Means and sample standard deviations across five repeats, in percentage points.")
-    st.dataframe(pairs, hide_index=True)
+    if follow_up.is_file():
+        changes_tab, original_tab = st.tabs(["Training changes", "Original model comparison"])
+        with changes_tab:
+            follow_up_results(follow_up)
+        with original_tab:
+            original_results()
+    else:
+        original_results()
 
 
 def checkpoints():
